@@ -3,7 +3,7 @@ import chalk from 'chalk';
 
 export default function showBanner() {
   console.log(
-    chalk.green(
+    chalk.greenBright(
       figlet.textSync('SN   Dev   Tools', {
         font: 'Standard',
         horizontalLayout: 'default',

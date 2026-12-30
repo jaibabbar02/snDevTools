@@ -1,11 +1,19 @@
 import axios from 'axios';
-import { get, isAuthenticated } from './session.js';
+// import { get, isAuthenticated } from './session.js';
+import { get, isAuthenticated, ensureValidToken } from './session.js';
 import fs from 'fs';
 import os from 'os';
 import path from 'path';
 import logUpdate from 'log-update';
 import chalk from 'chalk';
 import open from 'open';
+import https from 'https'; // Added this
+
+// 1. THE SPEED FIX: Keep connections warm so we don't SSL handshake 50 times/batch
+const keepAliveAgent = new https.Agent({ 
+    keepAlive: true, 
+    maxSockets: 100 
+});
 
 export default async function seachSysId(sys_id) {
     if (!isAuthenticated()) {
@@ -13,52 +21,46 @@ export default async function seachSysId(sys_id) {
         process.exit(1);
     }
 
-    const { instance, username, password } = get();
+    await ensureValidToken();
 
+    const session = get();
+    const { instance } = session;
+
+    // Build base config once
+    const requestConfig = {
+        httpsAgent: keepAliveAgent, // Injecting the keep-alive agent here
+        headers: { 
+            'Accept': 'application/json',
+            'X-No-Response-Wait': 'true',
+            'Cache-Control': 'no-cache'
+        }
+    };
     
+    if (session.authType === 'oauth') {
+        requestConfig.headers.Authorization = `Bearer ${session.accessToken}`;
+    } else {
+        requestConfig.auth = { username: session.username, password: session.password };
+    }
+
     const popularTables = [
-        'incident',
-        'sc_task',
-        'sc_req_item',
-        'change_request',
-        'problem',
-        'sysauto',
-        'sys_script_include',
-        'sys_script',
-        'sys_script_client',
-        'sys_ui_policy',
-        'sys_transform_map'
+        'incident', 'sc_task', 'sc_req_item', 'change_request', 'problem',
+        'sysauto', 'sys_script_include', 'sys_script', 'sys_script_client',
+        'sys_ui_policy', 'sys_transform_map'
     ];
 
-   
     function printRecord(tableName, recordData) {
         const fieldNames = Object.keys(recordData);
-        const allFields = ['table', ...fieldNames];
-        const longestFieldLength = Math.max(...allFields.map(f => f.length));
+        const longestFieldLength = Math.max(...['table', ...fieldNames].map(f => f.length));
+        console.log(`${chalk.hex('#4CAF50').bold('table'.padEnd(longestFieldLength))} : ${chalk.white(tableName)}`);
 
-      
-        {
-            const paddedField = 'table'.padEnd(longestFieldLength, ' ');
-            const fieldText = chalk.hex('#4CAF50').bold(paddedField);
-            const valueText = chalk.white(tableName);
-            console.log(`${fieldText} : ${valueText}`);
-        }
-
-       
         for (const [field, value] of Object.entries(recordData)) {
             const paddedField = field.padEnd(longestFieldLength, ' ');
-            const fieldText = chalk.hex('#4CAF50').bold(paddedField);
-            const displayValue =
-                value === null || value === ''
-                    ? chalk.gray('<empty>')
-                    : typeof value === 'object'
-                        ? JSON.stringify(value)
-                        : value;
-            console.log(`${fieldText} : ${displayValue}`);
+            const displayValue = value === null || value === '' ? chalk.gray('<empty>') :
+                                 typeof value === 'object' ? JSON.stringify(value) : value;
+            console.log(`${chalk.hex('#62D84E').bold(paddedField)} : ${displayValue}`);
         }
     }
 
-    
     async function searchInTables(tables) {
         const batchSize = 50;
         for (let i = 0; i < tables.length; i += batchSize) {
@@ -68,18 +70,20 @@ export default async function seachSysId(sys_id) {
                 logUpdate(`Searching sys_id in table: ${table}`);
                 try {
                     const res = await axios.get(`${instance}/api/now/table/${table}/${sys_id}`, {
-                        auth: { username, password },
-                        headers: { Accept: 'application/json' }
+                        ...requestConfig,
+                        params: {
+                            sysparm_limit: 1,
+                            sysparm_fields: 'sys_id' // Quick check first
+                        }
                     });
-                    return { table, res };
-                } catch (err) {
-                    const status = err.response?.status;
-                    const message = err.response?.data?.error?.message || '';
-                    if (status === 404 || status === 403 ||
-                        (typeof message === 'string' && message.toLowerCase().startsWith('invalid table'))) {
-                        return null;
+                    
+                    // If found, we do one more request to get the full record data
+                    if (res.status === 200 && res.data.result) {
+                        const fullRecord = await axios.get(`${instance}/api/now/table/${table}/${sys_id}`, requestConfig);
+                        return { table, res: fullRecord };
                     }
-                    console.log(`Error searching in ${table}:`, err.response?.data || err.message);
+                    return null;
+                } catch (err) {
                     return null;
                 }
             });
@@ -89,11 +93,9 @@ export default async function seachSysId(sys_id) {
             for (const result of results) {
                 if (result && result.res?.status === 200 && result.res.data.result) {
                     logUpdate.clear();
-                    console.log(`Found in table: ${chalk.hex('#4CAF50').bold(result.table)}`);
+                    console.log(`Found in table: ${chalk.hex('#62D84E').bold(result.table)}`);
                     printRecord(result.table, result.res.data.result);
-
-                    const recordUrl = `${instance}/${result.table}.do?sys_id=${sys_id}`;
-                    setTimeout(() => open(recordUrl), 2000);
+                    setTimeout(() => open(`${instance}/${result.table}.do?sys_id=${sys_id}`), 2000);
                     return true;
                 }
             }
@@ -101,14 +103,10 @@ export default async function seachSysId(sys_id) {
         return false;
     }
 
-    // ---- Search in popular tables first ----
-    const foundInPopular = await searchInTables(popularTables);
-    if (foundInPopular) return;
-
+    if (await searchInTables(popularTables)) return;
     logUpdate.clear();
 
-    //  ---- Load cached child tables ----
-    const TABLES_FILE = path.join(os.homedir(), '.sndevtools-tables.json');
+    const TABLES_FILE = path.join(os.homedir(), '.sndev_child_tables.json');
     if (!fs.existsSync(TABLES_FILE)) {
         console.log('No table cache found. Please login again.');
         process.exit(1);
@@ -116,10 +114,9 @@ export default async function seachSysId(sys_id) {
     const { childTables } = JSON.parse(fs.readFileSync(TABLES_FILE, 'utf-8'));
     const tablesToSearch = childTables.filter(t => !popularTables.includes(t));
 
-    // ---- Search in cached child tables ----
-    const foundInChildren = await searchInTables(tablesToSearch);
-    if (foundInChildren) return;
+    if (await searchInTables(tablesToSearch)) return;
 
     logUpdate.clear();
-    console.log(`Record with sys_id ${sys_id} not found in any table.`);
+    console.log(`Record with sys_id ${sys_id} not found.`);
 }
+
