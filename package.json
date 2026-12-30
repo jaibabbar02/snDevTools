@@ -1,6 +1,6 @@
 {
   "name": "sndevtools",
-  "version": "1.2.0",
+  "version": "1.2.1",
   "description": "CLI for ServiceNow developers: find records by sys_id, create update sets, and ask questions in plain English through a built-in read-only MCP server",
   "main": "index.js",
   "type": "module",
@@ -52,5 +52,13 @@
   ],
   "engines": {
     "node": ">=20"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/jaibabbar02/snDevTools.git"
+  },
+  "homepage": "https://github.com/jaibabbar02/snDevTools#readme",
+  "bugs": {
+    "url": "https://github.com/jaibabbar02/snDevTools/issues"
   }
 }

@@ -97,7 +97,7 @@ export async function runAsk(questionParts, opts = {}) {
   transport.stderr?.on("data", (d) => {
     serverLog += d.toString();
   });
-  const mcp = new Client({ name: "sndevtools-ask", version: "1.2.0" });
+  const mcp = new Client({ name: "sndevtools-ask", version: "1.2.1" });
 
   try {
     try {
@@ -121,7 +121,7 @@ export async function runAsk(questionParts, opts = {}) {
       `Always pass \`fields\` with only the columns you need. Use describe_table before querying an unfamiliar table, ` +
       `aggregate for counts, and search_code then get_record (field: script) to read source code. ` +
       `Base your answer only on tool results, and say so if a tool returns an error or nothing. ` +
-      `Reply in plain text for a terminal: short sentences, no markdown tables or headings; simple "-" lists are fine.`;
+      `Reply in plain text for a terminal: short sentences, no markdown tables or headings; simple "-" lists are fine. Keep the answer under about 10 lines unless the user asks for more detail, and summarize long lists instead of listing everything.`;
 
     const anthropic = new Anthropic({ apiKey });
     const messages = [{ role: "user", content: question }];

@@ -9,7 +9,7 @@ import searchSysId from './searchSysId.js';
 
 const program = new Command();
 
-program.name('sndevtools').description('ServiceNow CLI').version('1.2.0');
+program.name('sndevtools').description('ServiceNow CLI').version('1.2.1');
 
 program.command('login').description('Login and store credentials').action(login);
 

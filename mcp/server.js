@@ -100,7 +100,7 @@ export async function startMcpServer({ useSession = false } = {}) {
     }
   }
 
-  const server = new McpServer({ name: "sndevtools", version: "1.2.0" });
+  const server = new McpServer({ name: "sndevtools", version: "1.2.1" });
 
   // ---------- query_records ----------
   server.registerTool(

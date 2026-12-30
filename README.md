@@ -18,7 +18,7 @@ Requires Node.js 20 or newer.
 | `sndevtools find <sys_id>` | Find which table a sys_id belongs to and print the record |
 | `sndevtools ups "<name>"` | Create an update set and open it in your browser |
 | `sndevtools logout` | Delete the saved session |
-| `sndevtools ask "<question>"` | Ask a question in plain English (needs an Anthropic API key) |
+| `sndevtools ask` | Ask a question in plain English (needs an Anthropic API key, see below) |
 | `sndevtools mcp` | Start the MCP server so an AI app can query your instance |
 
 ## Ask in plain English
