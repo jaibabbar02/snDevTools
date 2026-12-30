@@ -5,7 +5,7 @@ import { z } from "zod";
 const MAX_CHARS = 20000;
 const TIMEOUT_MS = 30000;
 
-// Accepts "dev12345", "dev12345.service-now.com" or "https://dev12345.service-now.com"
+
 function normalizeInstance(value) {
   const v = String(value || "").trim().replace(/\/+$/, "");
   if (!v || v.startsWith("http://")) return "";
@@ -21,8 +21,7 @@ function basicHeaders(username, password) {
   };
 }
 
-// Works out which instance to talk to and how to log in.
-// Default: environment variables. With --use-session: the login saved by `sndevtools login`.
+
 async function loadConnection(useSession) {
   if (useSession) {
     const session = await import("../session.js");
@@ -81,7 +80,7 @@ export async function startMcpServer({ useSession = false } = {}) {
   const okText = (text) => ({ content: [{ type: "text", text: cap(text) }] });
   const err = (msg) => ({ isError: true, content: [{ type: "text", text: msg }] });
 
-  // The only way this server talks to ServiceNow: a GET request.
+  
   async function snGet(path, params) {
     const res = await fetch(`${conn.baseUrl}${path}?${params}`, {
       headers: await conn.headers(),
